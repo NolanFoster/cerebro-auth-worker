@@ -32,6 +32,10 @@ export interface Env {
   JWT_SECRET: string;
   JWT_ISSUER: string;
   JWT_AUDIENCE: string;
+  /** Optional. JWT signing algorithm: "HS512" (default) or "HS256" for legacy verifiers. */
+  JWT_SIGNING_ALG?: string;
+  /** Optional. Set to "false" to stop accepting HS256 tokens once legacy tokens have expired. */
+  JWT_ACCEPT_HS256?: string;
 
   /** WebAuthn Relying Party ID — must be the apex of every origin in RP_ORIGINS (e.g. "cerebro.work"). */
   RP_ID: string;

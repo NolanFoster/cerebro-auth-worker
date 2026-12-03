@@ -48,23 +48,47 @@ export async function hashOTP(otp: string, salt?: string): Promise<{hash: string
  */
 export async function verifyOTP(otp: string, hash: string, salt: string): Promise<boolean> {
   const { hash: computedHash } = await hashOTP(otp, salt);
-  return computedHash === hash;
+  return timingSafeEqual(computedHash, hash);
 }
 
 /**
- * Generate a random OTP
+ * Constant-time string comparison, so hash checks don't leak how many
+ * leading characters matched.
+ */
+export function timingSafeEqual(a: string, b: string): boolean {
+  const encoder = new TextEncoder();
+  const aBytes = encoder.encode(a);
+  const bBytes = encoder.encode(b);
+  let diff = aBytes.length ^ bBytes.length;
+  const len = Math.max(aBytes.length, bBytes.length);
+  for (let i = 0; i < len; i++) {
+    diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+/**
+ * Generate a random numeric OTP using the platform CSPRNG.
+ * Uses rejection sampling so every digit is uniformly distributed.
  * @param length - Length of the OTP (default: 6)
  * @returns string - The generated OTP
  */
 export function generateOTP(length: number = 6): string {
-  const digits = '0123456789';
+  // Largest multiple of 10 that fits in a byte; bytes >= this are discarded
+  // to avoid modulo bias.
+  const limit = 250;
   let otp = '';
-  
-  for (let i = 0; i < length; i++) {
-    const randomIndex = Math.floor(Math.random() * digits.length);
-    otp += digits[randomIndex];
+  const buf = new Uint8Array(length * 2);
+
+  while (otp.length < length) {
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < buf.length && otp.length < length; i++) {
+      if (buf[i] < limit) {
+        otp += (buf[i] % 10).toString();
+      }
+    }
   }
-  
+
   return otp;
 }
 

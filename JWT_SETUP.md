@@ -25,7 +25,7 @@ The auth-worker now includes JWT functionality that provides secure authenticati
 - `POST /auth/refresh` - Refreshes tokens close to expiration
 
 ### 3. **Security Features**
-- HS256 algorithm for signing
+- HS512 (HMAC-SHA-512) signing by default; HS256 accepted during migration
 - Configurable expiration times
 - Unique JWT IDs (JTI) for each token
 - Issuer and audience validation
@@ -70,7 +70,9 @@ Set in `wrangler.toml` under `[vars]` (and match your deployed URL):
 
 - **Issuer** (`JWT_ISSUER`): e.g. `https://YOUR_AUTH_WORKER.workers.dev`
 - **Audience** (`JWT_AUDIENCE`): your app identifier (e.g. `my-app`)
-- **Algorithm**: HS256
+- **Algorithm** (`JWT_SIGNING_ALG`, optional): `HS512` (default) or `HS256` if a downstream verifier still pins HS256
+- **Legacy acceptance** (`JWT_ACCEPT_HS256`, optional): HS256 tokens are still accepted by default so tokens issued before the HS512 switch keep working. Set to `"false"` 7 days after deploying HS512.
+- **Secret** (`JWT_SECRET`): use at least 256 bits of randomness, e.g. `openssl rand -hex 32`; `openssl rand -hex 64` gives a full 512-bit key for HS512
 - **Default token TTL** in code paths: 24h generate / 7d post-OTP verify (see `index.ts`)
 
 ### JWT Payload Structure

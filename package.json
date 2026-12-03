@@ -34,7 +34,7 @@
   "cloudflare": {
     "bindings": {
       "JWT_SECRET": {
-        "description": "HS256 signing secret; use `openssl rand -hex 32` or similar. Set with `wrangler secret put JWT_SECRET`."
+        "description": "HMAC (HS512) signing secret; use `openssl rand -hex 32` or longer. Set with `wrangler secret put JWT_SECRET`."
       },
       "JWT_ISSUER": {
         "description": "JWT `iss` claim — typically your worker URL, e.g. `https://auth-worker.your-account.workers.dev`."

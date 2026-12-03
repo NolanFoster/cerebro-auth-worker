@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { SignJWT, decodeProtectedHeader } from 'jose';
 import { JWTService, CustomJWTPayload } from '../src/services/jwt-service';
 
 // Mock environment
@@ -239,6 +240,61 @@ describe('JWTService', () => {
       };
 
       expect(jwtService.getTimeUntilExpiration(payload)).toBe(0);
+    });
+  });
+  describe('signing algorithm', () => {
+    const signLegacyHS256 = async (secret = mockEnv.JWT_SECRET) => {
+      const now = Math.floor(Date.now() / 1000);
+      return new SignJWT({ email: 'legacy@example.com' })
+        .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+        .setSubject('legacy-user')
+        .setIssuedAt(now)
+        .setExpirationTime(now + 3600)
+        .setIssuer(mockEnv.JWT_ISSUER)
+        .setAudience(mockEnv.JWT_AUDIENCE)
+        .setJti('legacy-jti')
+        .sign(new TextEncoder().encode(secret));
+    };
+
+    it('signs with HS512 by default', async () => {
+      const result = await jwtService.createToken('u', 'u@example.com');
+      expect(decodeProtectedHeader(result.token!).alg).toBe('HS512');
+      expect((await jwtService.verifyToken(result.token!)).success).toBe(true);
+    });
+
+    it('uses a UUID jti from the CSPRNG', async () => {
+      const result = await jwtService.createToken('u', 'u@example.com');
+      expect(result.payload?.jti).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    });
+
+    it('signs with HS256 when JWT_SIGNING_ALG=HS256', async () => {
+      const service = new JWTService({ ...mockEnv, JWT_SIGNING_ALG: 'HS256' });
+      const result = await service.createToken('u', 'u@example.com');
+      expect(decodeProtectedHeader(result.token!).alg).toBe('HS256');
+      expect((await service.verifyToken(result.token!)).success).toBe(true);
+    });
+
+    it('rejects an unsupported JWT_SIGNING_ALG', () => {
+      expect(() => new JWTService({ ...mockEnv, JWT_SIGNING_ALG: 'none' })).toThrow(
+        'JWT_SIGNING_ALG must be HS512 or HS256'
+      );
+    });
+
+    it('still accepts legacy HS256 tokens by default', async () => {
+      const result = await jwtService.verifyToken(await signLegacyHS256());
+      expect(result.success).toBe(true);
+      expect(result.payload?.sub).toBe('legacy-user');
+    });
+
+    it('rejects HS256 tokens when JWT_ACCEPT_HS256=false', async () => {
+      const service = new JWTService({ ...mockEnv, JWT_ACCEPT_HS256: 'false' });
+      expect((await service.verifyToken(await signLegacyHS256())).success).toBe(false);
+    });
+
+    it('rejects alg=none tokens', async () => {
+      const header = btoa(JSON.stringify({ alg: 'none', typ: 'JWT' })).replace(/=+$/, '');
+      const body = btoa(JSON.stringify({ sub: 'x', email: 'x@example.com' })).replace(/=+$/, '');
+      expect((await jwtService.verifyToken(`${header}.${body}.`)).success).toBe(false);
     });
   });
 });

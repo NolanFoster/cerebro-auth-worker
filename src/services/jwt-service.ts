@@ -16,6 +16,15 @@ export interface CustomJWTPayload {
   iss: string; // Issuer
 }
 
+/**
+ * HMAC algorithms this service will sign with. These are symmetric, so they
+ * are not broken by Shor's algorithm; HS512 keeps a large margin against
+ * Grover's search and matches CNSA 2.0's SHA-384/512 guidance.
+ */
+export type JWTSigningAlg = 'HS512' | 'HS256';
+
+const DEFAULT_SIGNING_ALG: JWTSigningAlg = 'HS512';
+
 export interface JWTResult {
   success: boolean;
   token?: string;
@@ -27,6 +36,8 @@ export class JWTService {
   private secret: Uint8Array;
   private issuer: string;
   private audience: string;
+  private signingAlg: JWTSigningAlg;
+  private acceptedAlgs: JWTSigningAlg[];
 
   constructor(env: Env) {
     if (!env.JWT_SECRET) {
@@ -42,6 +53,22 @@ export class JWTService {
     this.secret = new TextEncoder().encode(env.JWT_SECRET);
     this.issuer = env.JWT_ISSUER.trim();
     this.audience = env.JWT_AUDIENCE.trim();
+
+    const configuredAlg = env.JWT_SIGNING_ALG?.trim().toUpperCase();
+    if (configuredAlg && configuredAlg !== 'HS512' && configuredAlg !== 'HS256') {
+      throw new Error('JWT_SIGNING_ALG must be HS512 or HS256');
+    }
+    this.signingAlg = (configuredAlg as JWTSigningAlg | undefined) ?? DEFAULT_SIGNING_ALG;
+
+    // Keep accepting HS256 by default so tokens issued before the switch to
+    // HS512 stay valid until they expire. Set JWT_ACCEPT_HS256="false" once
+    // every issued HS256 token has expired (7 days after deploy, the
+    // longest TTL issued by /otp/verify and passkey login).
+    const acceptHS256 = env.JWT_ACCEPT_HS256?.trim().toLowerCase() !== 'false';
+    this.acceptedAlgs = ['HS512'];
+    if (acceptHS256 || this.signingAlg === 'HS256') {
+      this.acceptedAlgs.push('HS256');
+    }
   }
 
   /**
@@ -67,7 +94,7 @@ export class JWTService {
       };
 
       const token = await new SignJWT(payload)
-        .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+        .setProtectedHeader({ alg: this.signingAlg, typ: 'JWT' })
         .setIssuedAt(now)
         .setExpirationTime(exp)
         .setIssuer(this.issuer)
@@ -99,7 +126,7 @@ export class JWTService {
       const { payload } = await jwtVerify(token, this.secret, {
         issuer: this.issuer,
         audience: this.audience,
-        algorithms: ['HS256']
+        algorithms: this.acceptedAlgs
       });
 
       // Type assertion with validation
@@ -149,13 +176,11 @@ export class JWTService {
   }
 
   /**
-   * Generate a unique JWT ID
+   * Generate a unique JWT ID from the platform CSPRNG
    * @returns string
    */
   private generateJWTId(): string {
-    const timestamp = Date.now().toString(36);
-    const random = Math.random().toString(36).substring(2);
-    return `${timestamp}-${random}`;
+    return crypto.randomUUID();
   }
 
   /**

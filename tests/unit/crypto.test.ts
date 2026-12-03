@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import {
   hashEmail,
   hashOTP,
@@ -6,7 +6,8 @@ import {
   generateOTP,
   generateSecureToken,
   createExpirationTime,
-  isExpired
+  isExpired,
+  timingSafeEqual
 } from '../../src/utils/crypto';
 
 // Setup crypto polyfill for testing
@@ -138,6 +139,32 @@ describe('Crypto Utils', () => {
       
       // While theoretically they could be the same, it's extremely unlikely
       expect(otp1).not.toBe(otp2);
+    });
+
+    it('does not use Math.random', () => {
+      const spy = vi.spyOn(Math, 'random');
+      generateOTP(12);
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    });
+
+    it('produces every digit with roughly uniform frequency', () => {
+      const counts = new Array(10).fill(0);
+      const otp = generateOTP(20000);
+      for (const ch of otp) counts[Number(ch)]++;
+      for (const c of counts) {
+        expect(c).toBeGreaterThan(1700);
+        expect(c).toBeLessThan(2300);
+      }
+    });
+  });
+
+  describe('timingSafeEqual', () => {
+    it('compares strings correctly', () => {
+      expect(timingSafeEqual('abc123', 'abc123')).toBe(true);
+      expect(timingSafeEqual('abc123', 'abc124')).toBe(false);
+      expect(timingSafeEqual('abc', 'abcd')).toBe(false);
+      expect(timingSafeEqual('', '')).toBe(true);
     });
   });
 
