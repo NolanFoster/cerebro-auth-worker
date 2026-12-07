@@ -75,7 +75,11 @@ export class EmailService {
   }
 
   async sendVerificationEmail(to: string, otp: string, otpExpiryMinutes: number = 10): Promise<SendEmailResult> {
-    const subject = `${this.appName} — Verify your email`;
+    // Gmail (and Apple Mail's autofill) detect one-time codes from a short,
+    // conventional sentence that names the code — "123456 is your X
+    // verification code" — so the subject, the preheader and both bodies all
+    // carry it in that form.
+    const subject = `${otp} is your ${this.appName} verification code`;
     const htmlBody = this.generateVerificationEmailHTML(to, otp, otpExpiryMinutes);
     const textBody = this.generateVerificationEmailText(to, otp, otpExpiryMinutes);
 
@@ -147,6 +151,7 @@ export class EmailService {
     const safeApp = this.escapeHtml(this.appName);
     const safeEmail = this.escapeHtml(email);
     const safeSupport = this.escapeHtml(this.supportEmail);
+    const safeOtp = this.escapeHtml(otp);
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -155,15 +160,16 @@ export class EmailService {
   <title>${safeApp} — verification</title>
 </head>
 <body style="margin:0;font-family:system-ui,-apple-system,sans-serif;line-height:1.5;background:#f4f4f5;color:#18181b;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your ${safeApp} verification code is ${safeOtp}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px;">
     <tr>
       <td align="center">
         <table role="presentation" width="100%" style="max-width:480px;background:#fff;border-radius:8px;padding:28px 24px;box-shadow:0 1px 3px rgba(0,0,0,.08);">
           <tr><td>
             <h1 style="margin:0 0 8px;font-size:20px;">${safeApp}</h1>
-            <p style="margin:0 0 16px;color:#52525b;font-size:15px;">Sign-in verification code</p>
-            <p style="margin:0 0 12px;font-size:15px;">Use this code to verify <strong>${safeEmail}</strong>:</p>
-            <p style="margin:16px 0;font-size:28px;letter-spacing:0.2em;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;">${this.escapeHtml(otp)}</p>
+            <p style="margin:0 0 12px;font-size:15px;">Your verification code is:</p>
+            <p style="margin:16px 0;font-size:28px;letter-spacing:0.2em;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;">${safeOtp}</p>
+            <p style="margin:0 0 12px;font-size:15px;">Enter it to sign in as <strong>${safeEmail}</strong>.</p>
             <p style="margin:0 0 20px;font-size:14px;color:#71717a;">This code expires in ${expiryMinutes} minutes. If you did not request it, you can ignore this message.</p>
             <p style="margin:0;font-size:13px;color:#a1a1aa;">Questions? <a href="mailto:${safeSupport}" style="color:#2563eb;">${safeSupport}</a></p>
           </td></tr>
@@ -185,11 +191,9 @@ export class EmailService {
 
   private generateVerificationEmailText(email: string, otp: string, expiryMinutes: number): string {
     return `
-${this.appName} — email verification
+Your ${this.appName} verification code is ${otp}
 
-We received a request to verify ${email}.
-
-Your code: ${otp}
+Enter it to sign in as ${email}.
 
 This code expires in ${expiryMinutes} minutes. If you did not request it, ignore this email.
 

@@ -113,13 +113,28 @@ describe('EmailService', () => {
 
       expect(sendEmailSpy).toHaveBeenCalledWith({
         to: 'test@example.com',
-        subject: 'Test App — Verify your email',
+        subject: '123456 is your Test App verification code',
         htmlBody: expect.stringContaining('123456'),
         textBody: expect.stringContaining('123456')
       });
 
       expect(result.success).toBe(true);
       expect(result.messageId).toBe('test-id');
+    });
+
+    it('states the code in the phrasing mail clients detect', async () => {
+      const sendEmailSpy = vi.spyOn(emailService, 'sendEmail').mockResolvedValue({
+        success: true,
+        messageId: 'test-id'
+      });
+
+      await emailService.sendVerificationEmail('test@example.com', '482913', 10);
+
+      const sent = sendEmailSpy.mock.calls[0][0];
+      expect(sent.subject).toBe('482913 is your Test App verification code');
+      expect(sent.textBody?.split('\n')[0]).toBe('Your Test App verification code is 482913');
+      expect(sent.htmlBody).toContain('Your Test App verification code is 482913');
+      expect(sent.htmlBody).toContain('Your verification code is:');
     });
 
     it('should handle different expiry times', async () => {
@@ -133,7 +148,7 @@ describe('EmailService', () => {
       expect(result.success).toBe(true);
       expect(sendEmailSpy).toHaveBeenCalledWith({
         to: 'test@example.com',
-        subject: 'Test App — Verify your email',
+        subject: '123456 is your Test App verification code',
         htmlBody: expect.stringContaining('30 minutes'),
         textBody: expect.stringContaining('30 minutes')
       });
