@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import {
   hashEmail,
   hashOTP,
@@ -138,6 +138,13 @@ describe('Crypto Utils', () => {
       
       // While theoretically they could be the same, it's extremely unlikely
       expect(otp1).not.toBe(otp2);
+    });
+
+    it('does not use Math.random', () => {
+      const spy = vi.spyOn(Math, 'random');
+      generateOTP(12);
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
     });
   });
 

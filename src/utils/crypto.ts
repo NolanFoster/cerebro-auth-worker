@@ -52,19 +52,27 @@ export async function verifyOTP(otp: string, hash: string, salt: string): Promis
 }
 
 /**
- * Generate a random OTP
+ * Generate a random numeric OTP using the platform CSPRNG.
+ * Uses rejection sampling so every digit is uniformly distributed.
  * @param length - Length of the OTP (default: 6)
  * @returns string - The generated OTP
  */
 export function generateOTP(length: number = 6): string {
-  const digits = '0123456789';
+  // Largest multiple of 10 that fits in a byte; bytes >= this are discarded
+  // to avoid modulo bias.
+  const limit = 250;
   let otp = '';
-  
-  for (let i = 0; i < length; i++) {
-    const randomIndex = Math.floor(Math.random() * digits.length);
-    otp += digits[randomIndex];
+  const buf = new Uint8Array(length * 2);
+
+  while (otp.length < length) {
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < buf.length && otp.length < length; i++) {
+      if (buf[i] < limit) {
+        otp += (buf[i] % 10).toString();
+      }
+    }
   }
-  
+
   return otp;
 }
 
